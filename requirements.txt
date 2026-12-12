@@ -1,0 +1,6 @@
+tensorflow-cpu
+keras-tuner
+scikit-learn
+matplotlib
+opencv-python-headless
+koreanize-matplotlib

@@ -1,0 +1,27 @@
+digraph G {
+  graph [rankdir=TB, fontname="Noto Sans CJK KR", nodesep=0.3, ranksep=0.28, bgcolor="white", pad=0.2];
+  node  [fontname="Noto Sans CJK KR", fontsize=11, shape=box, style="rounded,filled", fillcolor="#ffffff", color="#9c9c9c", penwidth=1.2, margin="0.18,0.07"];
+  edge  [color="#666666", arrowsize=0.7, fontname="Noto Sans CJK KR", fontsize=9, fontcolor="#666666"];
+  start [label="시작", shape=ellipse, fillcolor="#f3f3f3"];
+  data  [label="도로 사진 2,235장 + 마스크(도로·균열·포트홀)\n공개 데이터 (Passos 외, 2020)", shape=parallelogram];
+  cut   [label="사진을 128×128 칸으로 자르기 (가로 8 × 세로 5)\n칸별 면적 비율 = 마스크 픽셀 수 ÷ 16,384"];
+  label [label="라벨 정하기\n정상: 균열·포트홀 0% │ 균열: ≥1% │ 포트홀: ≥5%\n(세 클래스 모두 도로 ≥80%, 애매한 칸 제외)"];
+  split [label="도로 구간 단위로 학습/검증/테스트 분할\n클래스 수 맞추기 (712 / 232 / 123장씩)"];
+  norm  [label="정규화  x′ = x ÷ 255"];
+  bo    [label="베이지안 최적화: 다음 조건 x 고르기\n(학습률·드롭아웃·L2·증강 세기)\nx = argmax  μ(x) + β·σ(x)", fillcolor="#f1f3f6", color="#1f3a5f"];
+  vf1   [label="검증 macro F1 기록\n→ 가우스 과정 μ, σ 갱신", fillcolor="#f1f3f6", color="#1f3a5f"];
+  n20   [label="20회\n다 했나?", shape=diamond, fillcolor="#f1f3f6", color="#1f3a5f"];
+  final [label="최고 점수 조건으로 최종 모델 C"];
+  conv  [label="합성곱 3층 (3×3 필터 16·32·64)\n(I∗K)(i,j) = ΣΣ I(i+m, j+n)·K(m,n)  →  ReLU = max(0, z)  →  2×2 최대 풀링"];
+  dense [label="완전연결 64 → Softmax 3\npₖ = eᶻᵏ ÷ Σ eᶻʲ"];
+  loss  [label="교차 엔트로피  L = −log p(정답)\nAdam으로 가중치 수정  w ← w − η · m ÷ (√v + ε)"];
+  stop  [label="검증 손실이\n5회 연속 안 줄었나?", shape=diamond, fillcolor="#f3f3f3"];
+  eval  [label="테스트셋 3×3 혼동행렬\n파손 미탐률 = (실제 파손 → 예측 정상) ÷ 실제 파손"];
+  out   [label="도로 사진 한 장 → 칸별 판정 지도", shape=parallelogram];
+  end   [label="끝", shape=ellipse, fillcolor="#f3f3f3"];
+  start -> data -> cut -> label -> split -> norm -> bo -> conv -> dense -> loss -> stop;
+  stop -> conv [label=" 아니오 (다음 에포크)", constraint=false];
+  stop -> vf1 [label=" 예 (가장 좋았던 가중치로 복원)"];
+  vf1 -> n20; n20 -> bo [label=" 아니오", constraint=false];
+  n20 -> final [label=" 예"]; final -> eval -> out -> end;
+}
