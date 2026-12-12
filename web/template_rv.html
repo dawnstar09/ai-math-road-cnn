@@ -1,0 +1,400 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<title>도마교 도로 파손 판정기</title>
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#15181c);--card:light-dark(#ffffff,#1d2126);--ink:light-dark(#1b1b1b,#e9ecef);--ink2:light-dark(#5f6670,#a3aab3);--line:light-dark(#d9dde2,#353b43);--soft:light-dark(#f3f5f7,#252a30);--acc:light-dark(#1f3a5f,#3d6699);--crack:#ec4647;--hole:#257de0}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Noto Sans KR","Apple SD Gothic Neo","Malgun Gothic",sans-serif;overflow-x:clip}
+b{font-weight:800}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+header{display:flex;flex-wrap:wrap;align-items:center;gap:10px 18px;padding:18px max(4vw,16px) 12px;border-bottom:2px solid var(--ink);max-width:1280px;margin:0 auto}
+.logo{display:flex;align-items:center;gap:8px;color:var(--acc);font:800 22px/1 "Noto Sans KR",sans-serif;letter-spacing:-.3px}
+header h1{margin:0;font-size:clamp(26px,4.4vw,40px);line-height:1.1;font-weight:900;letter-spacing:-.5px;flex:1 1 320px}
+header p{margin:2px 0 0;font-size:14px;font-weight:400;color:var(--ink2)}
+.who{font-size:14px;color:var(--ink2);text-align:right;line-height:1.5}
+@media(max-width:600px){.who{text-align:left}}
+main{max-width:1280px;margin:0 auto;padding:18px max(4vw,16px) 40px;display:grid;grid-template-columns:minmax(0,1.65fr) minmax(0,1fr);gap:26px}
+@media(max-width:900px){main{grid-template-columns:minmax(0,1fr)}}
+.box{position:relative;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:26px 16px 14px;margin-top:14px}
+.tab{position:absolute;top:-13px;left:14px;background:var(--acc);color:#fff;font-weight:700;font-size:15px;padding:2px 12px;border-radius:4px}
+.modes{display:flex;gap:6px;margin:0 0 12px}
+.modes button{flex:1}
+button,.up{font:inherit;font-size:15px;font-weight:700;min-height:44px;padding:0 16px;border-radius:6px;border:1px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:6px}
+button[aria-pressed=true]{background:var(--acc);border-color:var(--acc);color:#fff}
+button:disabled{opacity:.45;cursor:default}
+button:focus-visible,.up:focus-within,input:focus-visible{outline:3px solid #6aabf1;outline-offset:2px}
+.up input{position:absolute;opacity:0;width:1px;height:1px}
+/* 로드뷰 화면 */
+.stage{position:relative;border-radius:8px;overflow:hidden;background:#20242a;aspect-ratio:1024/640;user-select:none}
+.stage canvas{display:block;width:100%;height:100%;cursor:pointer;touch-action:manipulation}
+.hud{position:absolute;display:flex;flex-direction:column;gap:2px;padding:7px 11px;border-radius:7px;background:rgba(14,20,30,.72);color:#fff;font-size:13px;line-height:1.35;pointer-events:none;backdrop-filter:blur(2px)}
+.hud b{font-size:15px}
+.hud.tl{left:10px;top:10px}.hud.tr{right:10px;top:10px;text-align:right}
+.hud .dot{display:inline-block;width:9px;height:9px;border-radius:50%;margin:0 3px 0 8px;vertical-align:0}
+.nav{position:absolute;left:50%;bottom:12px;transform:translateX(-50%);display:flex;gap:10px}
+.nav button{min-height:48px;min-width:64px;border-radius:24px;border:0;background:rgba(255,255,255,.88);color:#1f3a5f;font-size:16px;box-shadow:0 2px 10px rgba(0,0,0,.35)}
+.nav button.go{background:#1f3a5f;color:#fff}
+.busy{position:absolute;inset:auto 0 0 0;height:6px;background:rgba(0,0,0,.25)}.busy i{display:block;height:100%;width:0;background:#fff}
+@media(max-width:600px){.hud{font-size:11px;padding:5px 8px}.hud b{font-size:12px}.nav{bottom:8px}.nav button{min-height:40px;min-width:52px;font-size:14px}}
+/* 주행 지도 */
+.track{margin-top:12px}
+.track .head{display:flex;justify-content:space-between;font-size:13px;color:var(--ink2);margin-bottom:4px}
+.track svg{display:block;width:100%;height:74px;cursor:pointer;touch-action:manipulation}
+.legend{display:flex;flex-wrap:wrap;gap:14px;font-size:14px;color:var(--ink2);margin-top:8px}.legend span::before{content:"";display:inline-block;width:14px;height:14px;border:3px solid currentColor;border-radius:3px;margin-right:6px;vertical-align:-2px}
+.lc{color:var(--crack)}.lh{color:var(--hole)}.lx{color:#9a9a9a}.lg{color:#ffd43b}
+.row{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0 4px}
+.hint{font-size:14px;color:var(--ink2);margin:8px 0 0}
+label.sl{display:block;font-size:15px;font-weight:700;margin-top:4px}
+input[type=range]{width:100%;height:44px;accent-color:var(--acc)}
+.chk{display:flex;align-items:center;gap:8px;font-size:15px;min-height:44px}.chk input{width:22px;height:22px;accent-color:var(--acc)}
+.nums{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:4px 0 6px}
+.nums div{background:var(--soft);border-radius:6px;padding:8px 10px}.nums b{display:block;font-size:30px;line-height:1.1}.nums small{font-size:13px;color:var(--ink2)}
+.nums .c b{color:var(--crack)}.nums .h b{color:var(--hole)}
+.cmp{font-size:15px;margin:8px 0 0;padding:8px 10px;border-radius:6px;background:var(--soft)}
+.small{font-size:13px;color:var(--ink2);margin:6px 0 0}
+.log{font-size:13px;color:var(--ink2);margin-top:6px}
+.top{list-style:none;margin:6px 0 0;padding:0}.top li{margin:0 0 6px}
+.top button{width:100%;justify-content:space-between;font-weight:500;min-height:40px;font-size:14px}
+.top button b{color:var(--acc)}
+.stat{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 10px;font-size:15px;margin:4px 0}
+.stat span:nth-child(even){font-weight:800;text-align:right}
+ol{margin:4px 0 0;padding-left:20px;font-size:15px}ol li{margin-bottom:6px}
+.eq{background:var(--soft);border-left:3px solid var(--acc);border-radius:4px;padding:6px 10px;margin:6px 0;font:16px/1.5 "Noto Serif KR",Georgia,serif}
+.eq small{display:block;font:13px/1.4 "Noto Sans KR",sans-serif;color:var(--ink2)}
+[hidden]{display:none!important}
+#map{height:300px;border-radius:8px;border:1px solid var(--line);background:var(--soft);z-index:0}
+.wx{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:10px 0 6px}
+.wx div{background:var(--soft);border-radius:6px;padding:8px 10px}.wx b{display:block;font-size:24px;line-height:1.15}.wx small{font-size:13px;color:var(--ink2)}
+#wxChart{display:block;width:100%;height:80px}
+.api{font-size:12px;color:var(--ink2);margin:6px 0 0}
+</style>
+</head>
+<body>
+<header>
+  <div class="logo"><svg width="34" height="34" viewBox="0 0 60 60" aria-hidden="true"><path d="M22 4h16l14 52H8z" fill="currentColor"/><path d="M28.5 8h3v8h-3zM28.2 22h3.6v9h-3.6zM27.8 37h4.4v10h-4.4z" fill="#ffffff"/></svg>AI Math</div>
+  <h1>도마교 도로 파손 판정기<p>로드뷰처럼 도로를 따라 이동하며, 칸마다 정상·균열·포트홀을 판정합니다</p></h1>
+  <div class="who">대신고등학교<br>인공지능 수학 수행평가<br>20520 이민주</div>
+</header>
+<main>
+<section>
+  <div class="box"><div class="tab">판정 화면</div>
+    <div class="modes"><button type="button" id="mRv" aria-pressed="true">로드뷰 주행</button><button type="button" id="mPh" aria-pressed="false">내 사진 판정</button></div>
+    <div class="stage" id="stage">
+      <canvas id="cv" width="1024" height="640" aria-label="도로 사진과 칸별 판정"></canvas>
+      <div class="hud tl" id="hudL"><b id="hudRoad">386번 국도 시험 구간</b><span id="hudPos">불러오는 중…</span></div>
+      <div class="hud tr" id="hudR"><b>이 장면</b><span><span class="dot" style="background:var(--crack)"></span>균열 <span id="hC">0</span><span class="dot" style="background:var(--hole)"></span>포트홀 <span id="hH">0</span></span></div>
+      <div class="nav" id="nav"><button type="button" id="back" aria-label="5 m 뒤로">▼ 뒤로</button><button type="button" class="go" id="fwd" aria-label="5 m 앞으로">▲ 앞으로</button></div>
+      <div class="busy" id="busy" hidden><i id="bar"></i></div>
+    </div>
+    <div id="rvCtl">
+      <div class="track"><div class="head"><span>주행 지도 · 막대 = 장면마다 파손 의심 칸 수</span><span id="trackPos"></span></div>
+        <svg id="track" role="slider" tabindex="0" aria-label="주행 위치" aria-valuemin="0"></svg></div>
+      <div class="row">
+        <button type="button" id="play" aria-pressed="false">▶ 자동 주행</button>
+        <button type="button" id="speed">속도 1×</button>
+        <button type="button" id="relive">브라우저에서 다시 계산</button>
+        <button type="button" id="logRv" hidden>이 장면 시트에 기록</button>
+      </div>
+      <p class="hint" id="status">도로 사진을 불러오는 중…</p>
+      <p class="hint">키보드 ↑·→ 앞으로, ↓·← 뒤로, 스페이스 자동 주행. 칸을 누르면 판정에서 빼거나 다시 넣을 수 있습니다.</p>
+    </div>
+    <div id="phCtl" hidden>
+      <p class="hint" id="pstatus">예시 사진을 고르거나 내 사진을 올려 주세요.</p>
+      <div class="row" id="samples"></div>
+      <div class="row"><label class="up" for="file">내 사진 올리기<input type="file" id="file" accept="image/*"></label></div>
+      <p class="hint">사진 판정은 이 브라우저에서 직접 계산합니다(칸 40개, 몇 초 걸림). 도로 앞쪽을 내려다보듯 찍은 가로 사진이 학습 사진과 가장 비슷합니다.</p>
+    </div>
+    <div class="legend"><span class="lc">균열 의심</span><span class="lh">포트홀 의심</span><span class="lg">정답(점선)</span><span class="lx">판정에서 뺀 칸</span></div>
+  </div>
+  <div class="box"><div class="tab">도마교 주변 지도와 날씨</div>
+    <div id="map" role="region" aria-label="도마교 주변 지도"></div>
+    <p class="small" id="mapNote">지도와 다리 위치를 불러오는 중…</p>
+    <div class="wx"><div><b id="wRain">-</b><small>최근 30일 강수량</small></div><div><b id="wDays">-</b><small>비 온 날 (1 mm 이상)</small></div><div><b id="wFt">-</b><small>얼었다 녹은 날</small></div></div>
+    <svg id="wxChart" aria-label="최근 30일 날마다 강수량"></svg>
+    <p class="small" id="wxNote">대전 날씨를 불러오는 중…</p>
+    <p class="small">포트홀은 빗물이 포장 틈으로 스며든 뒤 얼었다 녹기를 되풀이할 때 잘 생깁니다. 그래서 비 온 날과, 최저기온은 0°C 아래인데 최고기온은 0°C 위였던 날(얼었다 녹은 날)을 함께 보여 줍니다.</p>
+    <p class="api">키 없이 쓰는 공개 API: 지도 OpenStreetMap · 다리 위치 Overpass API(OSM) · 날씨 Open-Meteo</p>
+  </div>
+</section>
+
+<section>
+  <div class="box"><div class="tab">판정 결과</div>
+    <label class="sl" for="t">파손 판정 기준값 t = <span id="tv">0.50</span></label>
+    <input type="range" id="t" min="0.2" max="0.8" step="0.05" value="0.5">
+    <p class="small" style="margin-top:0">균열 확률 + 포트홀 확률 ≥ t 인 칸을 파손으로 봅니다. t를 낮추면 놓치는 파손이 줄고, 대신 멀쩡한 칸을 파손으로 보는 경우가 늘어납니다.</p>
+    <div class="nums"><div><b id="nAll">0</b><small>판정한 칸</small></div><div class="c"><b id="nC">0</b><small>균열 의심</small></div><div class="h"><b id="nH">0</b><small>포트홀 의심</small></div></div>
+    <label class="chk" id="gtWrap"><input type="checkbox" id="gt"> 정답 표시 (점선 = 사람이 칠한 정답)</label>
+    <p class="cmp" id="cmp" hidden></p>
+    <p class="log" id="log"></p>
+  </div>
+
+  <div class="box" id="sumBox"><div class="tab">주행 요약</div>
+    <p class="small" style="margin-top:0" id="sumHead">100장면 · 5 m 간격</p>
+    <div class="stat">
+      <span>파손 의심 장면</span><span id="sScene">-</span>
+      <span>파손 의심 칸 (균열 / 포트홀)</span><span id="sCells">-</span>
+      <span>실제 파손 칸 중 찾은 비율</span><span id="sRec">-</span>
+      <span>실제 정상 칸 중 오경보 비율</span><span id="sFa">-</span>
+    </div>
+    <p class="small">파손 의심 칸이 많은 지점 (누르면 이동)</p>
+    <ul class="top" id="top"></ul>
+    <p class="small">주행 구간은 이 페이지와 똑같은 모델 계산으로 미리 판정해 두어 바로 넘길 수 있습니다. '브라우저에서 다시 계산'을 누르면 지금 장면을 직접 다시 계산해 결과가 같은지 확인합니다.</p>
+  </div>
+
+  <div class="box"><div class="tab">어떻게 판정하나</div>
+    <ol>
+      <li>사진을 1024×640으로 맞추고 128×128 칸 40개로 자릅니다.</li>
+      <li>칸마다 합성곱 3층(3×3 필터 16·32·64개)으로 균열 선, 구멍 가장자리 같은 무늬를 찾습니다.</li>
+      <li>Softmax로 세 확률을 냅니다.<div class="eq">p<sub>k</sub> = e<sup>z<sub>k</sub></sup> ÷ Σ e<sup>z<sub>j</sub></sup><small>세 확률의 합은 1, 정상 + 균열 + 포트홀</small></div></li>
+      <li>균열 + 포트홀 확률이 기준값 t 이상이면 둘 중 큰 쪽으로 표시합니다.</li>
+    </ol>
+    <p class="small">로드뷰 사진: 학습에 쓰지 않은 386번 국도 구간을 5 m 간격으로 찍은 100장면(Passos 외, 2020, MIT 라이선스). 학습 조건은 베이지안 최적화 20회로 찾았고, 시험 369칸에서 정확도 0.656, 파손 미탐 12.2%였습니다.</p>
+  </div>
+</section>
+</main>
+
+<script>
+/*MODEL_JS*/
+</script>
+/*EMBED*/
+<script>
+{
+const $ = id => document.getElementById(id);
+const cv = $("cv"), cx = cv.getContext("2d");
+const P = 128, COLS = 8, ROWS = 5, NAME = ["정상", "균열", "포트홀"], COL = { 1: "#ec4647", 2: "#257de0" };
+const RV = (location.protocol === "file:" || location.hostname.endsWith("github.io")) ? "rv/" : "https://dawnstar09.github.io/ai-math-road-cnn/rv/";
+const inGAS = () => !!(window.google && google.script && google.script.run);
+let mode = "rv", route = null, idx = 0, cur = null, play = null, speed = 1, S = [];
+const offs = {};                                      // 장면별로 사용자가 뺀 칸
+const imgs = new Map();                              // 장면 사진 캐시
+
+function loadImg(src, cors) { return new Promise((ok, no) => { const i = new Image(); if (cors) i.crossOrigin = "anonymous"; i.onload = () => ok(i); i.onerror = () => no(new Error("사진을 불러오지 못했습니다")); i.src = src; }); }
+function frameImg(k) { if (!imgs.has(k)) imgs.set(k, loadImg(RV + route.frames[k].f, true)); return imgs.get(k); }
+function toCanvas(img) { const c = document.createElement("canvas"); c.width = 1024; c.height = 640; const g = c.getContext("2d"), s = Math.max(1024 / img.width, 640 / img.height), w = img.width * s, h = img.height * s; g.drawImage(img, (1024 - w) / 2, (640 - h) / 2, w, h); return c; }
+const verdict = (p, t) => (p[1] + p[2] >= t ? (p[2] > p[1] ? 2 : 1) : 0);
+const T = () => +$("t").value;
+
+// ---------- 그리기 ----------
+function draw() {
+  if (!cur) return;
+  const t = T(); cx.drawImage(cur.img, 0, 0);
+  cx.lineWidth = 2; cx.strokeStyle = "rgba(255,255,255,.3)";
+  for (let c = 1; c < COLS; c++) { cx.beginPath(); cx.moveTo(c * P, 0); cx.lineTo(c * P, 640); cx.stroke(); }
+  for (let r = 1; r < ROWS; r++) { cx.beginPath(); cx.moveTo(0, r * P); cx.lineTo(1024, r * P); cx.stroke(); }
+  const narrow = cv.clientWidth < 600; cx.font = narrow ? "bold 34px sans-serif" : "bold 19px sans-serif";
+  for (let i = 0; i < 40; i++) {
+    const x = (i % COLS) * P, y = Math.floor(i / COLS) * P;
+    if (cur.off[i]) { cx.fillStyle = "rgba(40,40,40,.62)"; cx.fillRect(x, y, P, P); continue; }
+    const p = cur.probs[i]; if (!p) continue;
+    const k = verdict(p, t);
+    if (k) { cx.strokeStyle = COL[k]; cx.lineWidth = 6; cx.strokeRect(x + 4, y + 4, P - 8, P - 8); }
+    const txt = narrow ? (k ? (p[1] + p[2]).toFixed(2) : "") : (k ? NAME[k] + " " + (p[1] + p[2]).toFixed(2) : "");
+    if (txt) { const th = narrow ? 42 : 26; cx.fillStyle = "rgba(0,0,0,.6)"; cx.fillRect(x + 6, y + 6, cx.measureText(txt).width + 10, th); cx.fillStyle = "#fff"; cx.fillText(txt, x + 11, y + (narrow ? 39 : 26)); }
+    if ($("gt").checked && cur.gt && cur.gt[i] > 0) { cx.setLineDash([10, 7]); cx.strokeStyle = "#ffd43b"; cx.lineWidth = 4; cx.strokeRect(x + 16, y + 16, P - 32, P - 32); cx.setLineDash([]); }
+  }
+}
+
+function count(c0) {                                  // 한 장면의 집계
+  const t = T(); let n = 0, c = 0, h = 0, hit = 0, miss = 0, fa = 0, dmg = 0, nor = 0, maxp = 0;
+  for (let i = 0; i < 40; i++) {
+    if (c0.off[i] || !c0.probs[i]) continue; n++; const p = c0.probs[i], k = verdict(p, t);
+    if (k === 1) c++; if (k === 2) h++; maxp = Math.max(maxp, p[1] + p[2]);
+    const g = c0.gt && c0.gt[i];
+    if (g === 1 || g === 2) { dmg++; k ? hit++ : miss++; } else if (g === 0) { nor++; if (k) fa++; }
+  }
+  return { n, c, h, hit, miss, fa, dmg, nor, maxp };
+}
+
+function summary() {
+  if (!cur) return;
+  const s = count(cur);
+  $("nAll").textContent = s.n; $("nC").textContent = s.c; $("nH").textContent = s.h; $("hC").textContent = s.c; $("hH").textContent = s.h;
+  const cmp = $("cmp");
+  if (cur.gt && $("gt").checked) { cmp.hidden = false; cmp.textContent = `정답과 비교: 실제 파손 ${s.dmg}칸 중 ${s.hit}칸을 잡고 ${s.miss}칸을 놓쳤습니다. 실제 정상 ${s.nor}칸 중 ${s.fa}칸을 파손으로 봤습니다. (기준이 애매한 칸은 빼고 셈)`; }
+  else cmp.hidden = true;
+  return s;
+}
+
+// ---------- 로드뷰 ----------
+function sceneOf(k) { const fr = route.frames[k]; if (!offs[k]) offs[k] = fr.gt.map(v => v === null); return { probs: fr.p, gt: fr.gt, off: offs[k] }; }
+async function go(k) {
+  if (!route) return; k = Math.max(0, Math.min(route.frames.length - 1, k)); idx = k;
+  const fr = route.frames[k], my = k;
+  $("hudPos").textContent = `시작점에서 ${fr.m} m · 장면 ${k + 1}/${route.frames.length}`;
+  $("trackPos").textContent = `${fr.m} m / ${route.frames.at(-1).m} m`;
+  $("back").disabled = k === 0; $("fwd").disabled = k === route.frames.length - 1;
+  drawTrack();
+  try {
+    const img = await frameImg(k); if (my !== idx || mode !== "rv") return;
+    cur = Object.assign({ name: `386번 국도 ${fr.m} m 지점`, img: toCanvas(img) }, sceneOf(k));
+    draw(); const s = summary();
+    $("status").textContent = `${cur.name} · 파손 의심 ${s.c + s.h}칸 / 판정한 칸 ${s.n}칸`;
+    for (let j = 1; j <= 3; j++) if (k + j < route.frames.length) frameImg(k + j);   // 다음 장면 미리 받기
+  } catch (e) { $("status").textContent = e.message + " (인터넷 연결을 확인해 주세요)"; }
+}
+function drawTrack() {
+  if (!route) return; const svg = $("track"), N = route.frames.length, W = 1000, H = 74, t = T(), bw = W / N;
+  let html = `<rect x="0" y="${H - 18}" width="${W}" height="8" rx="4" fill="#9aa3ad" opacity=".35"/>`;
+  route.frames.forEach((fr, k) => {
+    const s = count(sceneOf(k)), x = k * bw;
+    if (s.c + s.h) {
+      const hc = Math.min(44, s.c * 4), hh = Math.min(44, s.h * 4);
+      if (s.c) html += `<rect x="${x + .6}" y="${H - 22 - hc}" width="${bw - 1.2}" height="${hc}" fill="#ec4647"/>`;
+      if (s.h) html += `<rect x="${x + .6}" y="${H - 22 - hc - hh}" width="${bw - 1.2}" height="${hh}" fill="#257de0"/>`;
+    }
+  });
+  const cx_ = idx * bw + bw / 2;
+  html += `<line x1="${cx_}" x2="${cx_}" y1="0" y2="${H - 8}" stroke="#1f3a5f" stroke-width="2.5"/><circle cx="${cx_}" cy="${H - 14}" r="7" fill="#1f3a5f" stroke="#fff" stroke-width="2.5"/>`;
+  svg.setAttribute("viewBox", `0 0 ${W} ${H}`); svg.setAttribute("preserveAspectRatio", "none"); svg.innerHTML = html;
+  svg.setAttribute("aria-valuemax", N - 1); svg.setAttribute("aria-valuenow", idx); svg.setAttribute("aria-valuetext", `${route.frames[idx].m} m 지점`);
+}
+function routeSummary() {
+  if (!route) return; let sc = 0, c = 0, h = 0, hit = 0, dmg = 0, fa = 0, nor = 0; const rank = [];
+  route.frames.forEach((fr, k) => { const s = count(sceneOf(k)); if (s.c + s.h) sc++; c += s.c; h += s.h; hit += s.hit; dmg += s.dmg; fa += s.fa; nor += s.nor; rank.push([s.c + s.h, s.h, k]); });
+  $("sScene").textContent = `${sc} / ${route.frames.length}`; $("sCells").textContent = `${c} / ${h}`;
+  $("sRec").textContent = dmg ? `${(hit / dmg * 100).toFixed(1)}% (${hit}/${dmg})` : "-"; $("sFa").textContent = nor ? `${(fa / nor * 100).toFixed(1)}% (${fa}/${nor})` : "-";
+  rank.sort((a, b) => b[0] - a[0] || b[1] - a[1] || a[2] - b[2]);
+  $("top").innerHTML = rank.slice(0, 5).map(([n, hh, k]) => `<li><button type="button" data-k="${k}"><span>${route.frames[k].m} m 지점</span><span>의심 <b>${n}</b>칸 (포트홀 ${hh})</span></button></li>`).join("");
+  $("top").querySelectorAll("button").forEach(b => b.addEventListener("click", () => { stop(); go(+b.dataset.k); }));
+}
+function stop() { if (play) { clearInterval(play); play = null; $("play").setAttribute("aria-pressed", "false"); $("play").textContent = "▶ 자동 주행"; } }
+function start() { stop(); if (idx >= route.frames.length - 1) idx = -1; play = setInterval(() => { if (idx >= route.frames.length - 1) return stop(); go(idx + 1); }, 900 / speed); $("play").setAttribute("aria-pressed", "true"); $("play").textContent = "❚❚ 멈춤"; }
+
+async function relive() {                             // 지금 장면을 브라우저에서 직접 다시 계산
+  if (!cur || mode !== "rv") return; stop();
+  const my = idx, g = cur.img.getContext("2d"), live = []; $("busy").hidden = false; $("relive").disabled = true;
+  try {
+    for (let i = 0; i < 40; i++) {
+      live.push(RoadCNN.predict(g.getImageData((i % COLS) * P, Math.floor(i / COLS) * P, P, P).data));
+      $("bar").style.width = ((i + 1) / 40 * 100) + "%"; if (i % 4 === 3) await new Promise(r => setTimeout(r));
+    }
+    let d = 0; live.forEach((p, i) => p.forEach((v, j) => d = Math.max(d, Math.abs(v - route.frames[my].p[i][j]))));
+    $("status").textContent = `브라우저에서 칸 40개를 다시 계산했습니다. 미리 계산한 결과와의 최대 차이 ${d.toFixed(4)} (반올림 차이 수준이면 같은 결과입니다).`;
+  } catch (e) { $("status").textContent = "다시 계산하지 못했습니다: " + e.message; }
+  $("busy").hidden = true; $("relive").disabled = false;
+}
+
+// ---------- 내 사진 판정 ----------
+async function analyse(name, img, gt) {
+  const base = toCanvas(img), g = base.getContext("2d");
+  cur = { name, img: base, probs: [], off: gt ? gt.map(v => v === null) : Array(40).fill(false), gt };
+  $("busy").hidden = false; $("pstatus").textContent = "판정 중… 칸 40개를 하나씩 계산합니다"; draw();
+  for (let i = 0; i < 40; i++) {
+    cur.probs[i] = RoadCNN.predict(g.getImageData((i % COLS) * P, Math.floor(i / COLS) * P, P, P).data);
+    $("bar").style.width = ((i + 1) / 40 * 100) + "%"; if (i % 4 === 3) { draw(); await new Promise(r => setTimeout(r)); }
+  }
+  $("busy").hidden = true; draw(); const s = summary();
+  $("pstatus").textContent = `${name} · 파손 의심 ${s.c + s.h}칸 / 판정한 칸 ${s.n}칸`; logSheet(s);
+}
+function logSheet(s) {
+  if (!inGAS() || !cur) return;
+  google.script.run.withSuccessHandler(() => $("log").textContent = "구글 시트에 판정 결과를 기록했습니다.")
+    .withFailureHandler(e => $("log").textContent = "시트 기록 실패: " + e.message)
+    .logResult({ name: cur.name, n: s.n, crack: s.c, pothole: s.h, t: T(), maxp: +s.maxp.toFixed(3) });
+}
+function setMode(m) {
+  stop(); mode = m; $("mRv").setAttribute("aria-pressed", m === "rv"); $("mPh").setAttribute("aria-pressed", m === "ph");
+  $("rvCtl").hidden = m !== "rv"; $("phCtl").hidden = m !== "ph"; $("sumBox").hidden = m !== "rv";
+  $("hudL").hidden = $("hudR").hidden = $("nav").hidden = m !== "rv";
+  if (m === "rv") go(idx); else { cur = null; cx.fillStyle = "#20242a"; cx.fillRect(0, 0, 1024, 640); cx.fillStyle = "#cfd5dc"; cx.font = "bold 30px sans-serif"; cx.fillText("예시 사진을 고르거나 내 사진을 올려 주세요", 200, 330); ["nAll", "nC", "nH"].forEach(i => $(i).textContent = 0); $("cmp").hidden = true; }
+}
+
+// ---------- 이벤트 ----------
+$("mRv").addEventListener("click", () => setMode("rv")); $("mPh").addEventListener("click", () => setMode("ph"));
+$("fwd").addEventListener("click", e => { e.stopPropagation(); stop(); go(idx + 1); });
+$("back").addEventListener("click", e => { e.stopPropagation(); stop(); go(idx - 1); });
+$("play").addEventListener("click", () => (play ? stop() : start()));
+$("speed").addEventListener("click", () => { speed = speed === 1 ? 2 : speed === 2 ? 4 : 1; $("speed").textContent = `속도 ${speed}×`; if (play) start(); });
+$("relive").addEventListener("click", relive);
+$("logRv").addEventListener("click", () => cur && logSheet(count(cur)));
+const seek = e => { if (!route) return; const b = $("track").getBoundingClientRect(); stop(); go(Math.floor((e.clientX - b.left) / b.width * route.frames.length)); };
+$("track").addEventListener("click", seek);
+$("track").addEventListener("keydown", e => { if (e.key === "ArrowRight" || e.key === "ArrowUp") { e.preventDefault(); stop(); go(idx + 1); } if (e.key === "ArrowLeft" || e.key === "ArrowDown") { e.preventDefault(); stop(); go(idx - 1); } });
+document.addEventListener("keydown", e => {
+  if (mode !== "rv" || /INPUT|SELECT|TEXTAREA/.test(e.target.tagName) || e.target.id === "track") return;
+  if (e.key === "ArrowUp" || e.key === "ArrowRight") { e.preventDefault(); stop(); go(idx + 1); }
+  else if (e.key === "ArrowDown" || e.key === "ArrowLeft") { e.preventDefault(); stop(); go(idx - 1); }
+  else if (e.key === " " && e.target.tagName !== "BUTTON") { e.preventDefault(); play ? stop() : start(); }
+});
+cv.addEventListener("click", e => {
+  if (!cur || cur.probs.length < 40) return;
+  const b = cv.getBoundingClientRect(), c = Math.floor((e.clientX - b.left) / b.width * COLS), r = Math.floor((e.clientY - b.top) / b.height * ROWS), i = r * COLS + c;
+  if (i >= 0 && i < 40) { cur.off[i] = !cur.off[i]; draw(); summary(); if (mode === "rv") { drawTrack(); routeSummary(); } }
+});
+$("t").addEventListener("input", () => { $("tv").textContent = T().toFixed(2); draw(); summary(); if (mode === "rv") { drawTrack(); routeSummary(); } });
+$("gt").addEventListener("change", () => { draw(); summary(); });
+$("file").addEventListener("change", async e => {
+  const f = e.target.files[0]; if (!f) return;
+  try { const img = await loadImg(URL.createObjectURL(f)); setPressed(-1); await analyse(f.name, img, null); }
+  catch (err) { $("pstatus").textContent = "사진을 읽지 못했습니다. JPG나 PNG로 다시 올려 주세요."; }
+});
+function setPressed(k) { document.querySelectorAll("#samples button").forEach((b, i) => b.setAttribute("aria-pressed", i === k)); }
+async function pick(k) { setPressed(k); await analyse("예시 " + (k + 1), await loadImg(S[k].img), S[k].gt); }
+new ResizeObserver(() => draw()).observe(cv);
+
+// ---------- 지도 (OpenStreetMap + Overpass API, 키 없음) ----------
+const BR = { "도마교": ["#ec4647", "2024년 대전 도로시설물 민원 1위(26건) · 유등교 우회도로"], "유등교": ["#5f6670", "2026.11.23부터 약 13개월간 6차로 → 4차로 축소"], "태평교": ["#1f3a5f", "유등교 우회도로"] };
+async function loadMap() {
+  if (!window.L) { $("mapNote").textContent = "지도 라이브러리를 불러오지 못했습니다(인터넷 연결 필요)."; $("map").hidden = true; return; }
+  const map = L.map("map", { scrollWheelZoom: false }).setView([36.322, 127.392], 14);
+  L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19, attribution: "&copy; OpenStreetMap contributors" }).addTo(map);
+  const names = Object.keys(BR).join("|"), bb = "(36.25,127.30,36.40,127.47)";
+  const q = `[out:json][timeout:20];(way["name"~"^(${names})$"]${bb};way["bridge:name"~"^(${names})$"]${bb};);out center tags;`;
+  try {
+    const r = await fetch("https://overpass-api.de/api/interpreter", { method: "POST", body: "data=" + encodeURIComponent(q), headers: { "Content-Type": "application/x-www-form-urlencoded" } });
+    if (!r.ok) throw new Error("HTTP " + r.status);
+    const els = (await r.json()).elements || [], acc = {};
+    els.forEach(e => { const n = e.tags["bridge:name"] || e.tags.name; if (!BR[n] || !e.center) return; (acc[n] = acc[n] || []).push([e.center.lat, e.center.lon]); });
+    const pts = [];
+    Object.entries(acc).forEach(([n, cs]) => {
+      const c = [cs.reduce((a, v) => a + v[0], 0) / cs.length, cs.reduce((a, v) => a + v[1], 0) / cs.length]; pts.push(c);
+      L.circleMarker(c, { radius: n === "도마교" ? 11 : 8, color: "#fff", weight: 3, fillColor: BR[n][0], fillOpacity: 1 }).addTo(map)
+        .bindTooltip(n, { permanent: true, direction: "right", offset: [10, 0] }).bindPopup(`<b>${n}</b><br>${BR[n][1]}`);
+    });
+    if (pts.length) map.fitBounds(pts, { padding: [40, 40], maxZoom: 15 });
+    const miss = Object.keys(BR).filter(n => !acc[n]);
+    $("mapNote").textContent = `다리 ${pts.length}곳의 위치를 OpenStreetMap 자료(Overpass API)에서 불러왔습니다.` + (miss.length ? ` (${miss.join(", ")}은 찾지 못함)` : "") + " 점을 누르면 설명이 나옵니다.";
+  } catch (e) { $("mapNote").textContent = "다리 위치를 불러오지 못했습니다(" + e.message + "). 지도는 그대로 볼 수 있습니다."; }
+}
+// ---------- 날씨 (Open-Meteo, 키 없음) ----------
+async function loadWeather() {
+  try {
+    const u = "https://api.open-meteo.com/v1/forecast?latitude=36.32&longitude=127.39&daily=precipitation_sum,temperature_2m_max,temperature_2m_min&past_days=30&forecast_days=1&timezone=Asia%2FSeoul";
+    const r = await fetch(u); if (!r.ok) throw new Error("HTTP " + r.status);
+    const d = (await r.json()).daily, n = d.time.length - 1;            // 마지막 하루(오늘 예보)는 빼고 지난 30일만
+    const rain = d.precipitation_sum.slice(0, n).map(v => v || 0), tmin = d.temperature_2m_min.slice(0, n), tmax = d.temperature_2m_max.slice(0, n);
+    const ft = tmin.map((v, i) => v < 0 && tmax[i] > 0);
+    $("wRain").textContent = rain.reduce((a, b) => a + b, 0).toFixed(1) + " mm"; $("wDays").textContent = rain.filter(v => v >= 1).length + "일"; $("wFt").textContent = ft.filter(Boolean).length + "일";
+    const W = 600, H = 80, bw = W / n, mx = Math.max(5, ...rain); let h = `<line x1="0" x2="${W}" y1="${H - 14}" y2="${H - 14}" stroke="#9aa3ad" stroke-width="1"/>`;
+    rain.forEach((v, i) => { const bh = v / mx * (H - 24); h += `<rect x="${i * bw + 1}" y="${H - 14 - bh}" width="${bw - 2}" height="${bh}" fill="#257de0"><title>${d.time[i]} 강수 ${v} mm</title></rect>`; if (ft[i]) h += `<circle cx="${i * bw + bw / 2}" cy="${H - 6}" r="3.2" fill="#1f3a5f"><title>${d.time[i]} 얼었다 녹은 날</title></circle>`; });
+    h += `<text x="0" y="10" font-size="11" fill="#5f6670">최대 ${mx.toFixed(1)} mm</text>`;
+    $("wxChart").setAttribute("viewBox", `0 0 ${W} ${H}`); $("wxChart").setAttribute("preserveAspectRatio", "none"); $("wxChart").innerHTML = h;
+    $("wxNote").textContent = `대전 서구 날씨 ${d.time[0]} ~ ${d.time[n - 1]} (Open-Meteo). 파란 막대 = 날마다 강수량, 남색 점 = 얼었다 녹은 날.`;
+  } catch (e) { $("wxNote").textContent = "날씨를 불러오지 못했습니다(" + e.message + ")."; }
+}
+loadMap(); loadWeather();
+
+(async function init() {
+  try {
+    const E = window.EMBED || {};
+    RoadCNN.load(E.w || await (await fetch("weights.json")).json());
+    S = E.s || [];
+    $("samples").innerHTML = S.map((s, i) => `<button type="button" id="ex${i}" aria-pressed="false">예시 사진 ${i + 1}</button>`).join("");
+    S.forEach((s, i) => $("ex" + i).addEventListener("click", () => pick(i)));
+    if (inGAS()) $("logRv").hidden = false;
+  } catch (err) { $("status").textContent = "모델을 불러오지 못했습니다: " + err.message; return; }
+  try {
+    route = await (await fetch(RV + "route.json")).json();
+    $("sumHead").textContent = `${route.frames.length}장면 · 약 5 m 간격 · 총 ${route.frames.at(-1).m} m`;
+    routeSummary(); await go(0);
+  } catch (err) { $("status").textContent = "로드뷰 사진을 불러오지 못했습니다(인터넷 연결 필요). '내 사진 판정'은 그대로 쓸 수 있습니다."; }
+})();
+}
+</script>
+</body>
+</html>

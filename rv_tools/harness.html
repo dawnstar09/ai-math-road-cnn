@@ -1,0 +1,11 @@
+<!DOCTYPE html><html><body><script src="model.js"></script><script>
+let ready = fetch("weights.json").then(r => r.json()).then(w => RoadCNN.load(w));
+async function run(src) {
+  await ready;
+  const img = await new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = no; i.src = src; });
+  const c = document.createElement("canvas"); c.width = 1024; c.height = 640; const g = c.getContext("2d"); g.drawImage(img, 0, 0, 1024, 640);
+  const out = [];
+  for (let i = 0; i < 40; i++) { const r = Math.floor(i / 8), cc = i % 8; out.push(Array.from(RoadCNN.predict(g.getImageData(cc * 128, r * 128, 128, 128).data)).map(v => +v.toFixed(4))); }
+  return out;
+}
+</script></body></html>
